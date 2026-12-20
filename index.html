@@ -31,6 +31,7 @@ input[type=text]{flex:1;min-width:0;cursor:text}
 .sl{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
 .sl label{font-size:.76rem;color:var(--mu);display:flex;flex-direction:column;gap:2px}
 .sl input{width:100%}
+.keys{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}.keys div{background:#e9efff;color:#10203f;border-radius:6px;height:56px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;font-weight:700;font-size:.8rem}.keys div.on{background:#39eaff;transform:translateY(2px)}
 .how{font-size:.85rem;line-height:1.8}
 </style>
 </head>
@@ -72,21 +73,23 @@ input[type=text]{flex:1;min-width:0;cursor:text}
   <h3>Play</h3>
   <div class="row">
     <button id="ab" class="g" onclick="toggleAudio()">Start audio</button>
-    <select id="sc" onchange="scale=this.value;curS=null">
-      <option value="cont">Continuous (real theremin)</option>
-      <option value="penta">Pentatonic</option>
-      <option value="major">Major scale</option>
+    <select id="sc" onchange="setMode(this.value)">
+      <option value="piano" selected>Piano (Do Re Mi)</option>
+      <option value="penta">Pentatonic (2 octaves)</option>
+      <option value="major">Major scale (2 octaves)</option>
+      <option value="cont">Continuous (theremin glide)</option>
     </select>
     <button onclick="setOct(-1)">Octave -</button><span id="oc" style="font-size:.85rem">+0</span><button onclick="setOct(1)">Octave +</button>
   </div>
+  <div class="keys" id="keys"></div>
   <div class="meter"><div id="mp"></div></div>
   <div class="sl">
     <label>Volume<input type="range" id="MV" min="0" max="100" value="60" oninput="setMaster()"></label>
     <label><span id="vbl">Vibrato depth: 0 cents</span><input type="range" id="VB" min="0" max="60" value="0" oninput="setVib()"></label>
-    <label>Attack (ms)<input type="range" id="A" min="5" max="500" value="20"></label>
-    <label>Decay (ms)<input type="range" id="D" min="50" max="1000" value="300"></label>
-    <label>Sustain (%)<input type="range" id="S" min="0" max="100" value="70"></label>
-    <label>Release (ms)<input type="range" id="R" min="50" max="1500" value="400"></label>
+    <label>Attack (ms)<input type="range" id="A" min="3" max="500" value="5"></label>
+    <label>Decay (ms)<input type="range" id="D" min="50" max="1500" value="700"></label>
+    <label>Sustain (%)<input type="range" id="S" min="0" max="100" value="15"></label>
+    <label>Release (ms)<input type="range" id="R" min="50" max="1500" value="250"></label>
   </div>
   <p class="hint">On mobile, tap Start audio once and make sure the phone is not on Silent. Hand farther from the sensor = higher note.</p>
 </section>
@@ -113,7 +116,7 @@ const SCALES={cont:null,major:[0,2,4,5,7,9,11],penta:[0,2,4,7,9]};
 const NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const hann=Float32Array.from({length:512},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/511));
 let ring=new Float32Array(512),spec=new Float32Array(256),hist=[],pts=[],errs=[];
-let mS=.5,curS=null,oct=0,scale="cont",lastRx=0,pkts=0,rate=0,online=false,snr=41;
+let mS=.5,curS=null,oct=0,scale="piano",pIdx=-1,cand=-1,candN=0,lastRx=0,pkts=0,rate=0,online=false,snr=41;
 let ac,o1,o2,env,master,lfoG,audioOn=false,gate=false,lastS=null;
 let pings={},pid=0,lats=[];
 
@@ -183,8 +186,8 @@ cli.on("message",(t,msg)=>{
   let nm="--",fHz=0,sem=0;
   if(on){
     mS=.55*mS+.45*m;hist.push(mS);
-    sem=pitchSem(mS);fHz=261.63*Math.pow(2,(sem+12*oct)/12);
-    const r=Math.round(sem);nm=NAMES[((r%12)+12)%12]+(4+oct+Math.floor(r/12))+" "+fHz.toFixed(0)+" Hz";
+    sem=pitchSem(mS);const pz=scale==="piano";fHz=261.63*Math.pow(2,(sem+12*(oct+(pz?1:0)))/12);
+    const r=Math.round(sem);nm=(pz?SOL[pIdx]+" ":NAMES[((r%12)+12)%12]+(4+oct+Math.floor(r/12))+" ")+fHz.toFixed(0)+" Hz";
     pts.push([pd/5,FC+fo]);if(pts.length>500)pts.shift();
     const dTrue=Math.max(2,Math.min(25,pd/5)),fTrue=DEV*(2*(dTrue-2)/23-1);
     errs.push(fo-fTrue);if(errs.length>40)errs.shift();
@@ -196,11 +199,21 @@ cli.on("message",(t,msg)=>{
   $("vN").textContent=muted?"MUTED":nm;
   $("vE").textContent=errs.length?Math.sqrt(errs.reduce((a,c)=>a+c*c,0)/errs.length).toFixed(0)+" Hz":"--";
   $("mp").style.width=(on?mS*100:0)+"%";
+  [...$("keys").children].forEach((k,i)=>k.classList.toggle("on",on&&scale==="piano"&&i===pIdx));
   draw();
   sound(on,fHz,Math.round(sem));
 });
 
+const SOL=["Do","Re","Mi","Fa","Sol","La","Si"];
+$("keys").innerHTML=SOL.map(n=>"<div>"+n+"</div>").join("");
 function pitchSem(m){
+  if(scale==="piano"){                                   // 7 equal zones: Do Re Mi Fa Sol La Si
+    let i=Math.max(0,Math.min(6,Math.floor(m*7)));
+    if(pIdx>=0&&m>=pIdx/7-.04&&m<=(pIdx+1)/7+.04)i=pIdx;   // hysteresis
+    if(pIdx<0)pIdx=i;
+    else if(i!==pIdx){if(i===cand)candN++;else{cand=i;candN=1}if(candN>=2){pIdx=i;candN=0}}   // must stay 2 packets
+    return SCALES.major[pIdx];
+  }
   let s=m*24;const sc=SCALES[scale];
   if(sc){
     let best=0,bd=99;
@@ -210,7 +223,11 @@ function pitchSem(m){
   }
   return s;
 }
-
+function setMode(v){
+  scale=v;curS=null;pIdx=-1;cand=-1;
+  const p=v==="piano"?[5,700,15,250]:[60,200,85,300];["A","D","S","R"].forEach((k,i)=>$(k).value=p[i]);
+  $("keys").style.display=v==="piano"?"grid":"none";
+}
 function plot(id,fn){const c=$(id),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);fn(x,c.width,c.height)}
 function draw(){
   plot("c1",(x,w,h)=>{
@@ -250,8 +267,9 @@ function initAudio(){
   ac=new(window.AudioContext||window.webkitAudioContext)();
   o1=ac.createOscillator();o2=ac.createOscillator();env=ac.createGain();master=ac.createGain();
   const h=ac.createGain(),lfo=ac.createOscillator();lfoG=ac.createGain();
-  h.gain.value=.3;env.gain.value=0;lfo.frequency.value=5.5;lfoG.gain.value=0;
-  o1.type="triangle";o2.type="sine";
+  h.gain.value=.5;env.gain.value=0;lfo.frequency.value=5.5;lfoG.gain.value=0;
+  const re=new Float32Array(9),im=Float32Array.from([0,1,.5,.33,.2,.12,.08,.05,.03]),w=ac.createPeriodicWave(re,im);
+  o1.setPeriodicWave(w);o2.setPeriodicWave(w);o2.detune.value=4;
   lfo.connect(lfoG);lfoG.connect(o1.detune);lfoG.connect(o2.detune);
   o1.connect(env);o2.connect(h);h.connect(env);env.connect(master);master.connect(ac.destination);
   o1.start();o2.start();lfo.start();setMaster();setVib();
@@ -275,7 +293,8 @@ function sound(on,f,s){
   if(!audioOn)return;
   const t=ac.currentTime;
   if(on){
-    o1.frequency.setTargetAtTime(f,t,.025);o2.frequency.setTargetAtTime(2*f,t,.025);
+    if(scale==="piano"){o1.frequency.setValueAtTime(f,t);o2.frequency.setValueAtTime(f,t)}
+    else{o1.frequency.setTargetAtTime(f,t,.025);o2.frequency.setTargetAtTime(f,t,.025)}
     if(!gate||(scale!=="cont"&&s!==lastS))attack(t);
     gate=true;lastS=s;
   }else if(gate){release(t);gate=false;lastS=null}
