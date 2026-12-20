@@ -1,406 +1,294 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FM Wireless Theremin Receiver - David 24020092</title>
-  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
-  <style>
-    :root {
-      --bg:#050b1b; --panel:#0b1730; --panel2:#102344; --line:#1b4b83;
-      --cyan:#19d8ff; --purple:#bd62ff; --green:#13d995; --red:#ff426b;
-      --text:#f4f7ff; --muted:#91a8ce;
-    }
-    * { box-sizing:border-box; }
-    body {
-      font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
-      background:radial-gradient(ellipse at 50% -15%,#15295a 0%,#08142c 42%,var(--bg) 78%);
-      color:var(--text); margin:0; padding:18px 14px 32px;
-      display:flex; flex-direction:column; align-items:center; min-height:100vh;
-    }
-    .app { width:100%; max-width:760px; }
-    .header { text-align:center; margin:4px 0 18px; padding:8px 4px 16px; position:relative; }
-    .brand { display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:12px; }
-    .brand-icon { color:var(--cyan); font-size:1.8rem; filter:drop-shadow(0 0 10px #19d8ff88); }
-    .header h1 { font-size:clamp(1.15rem,4vw,1.65rem); margin:0; line-height:1.3; letter-spacing:.2px; }
-    .subtitle { color:var(--muted); font-size:.82rem; margin-top:4px; }
-    .status-badge { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:30px; font-size:.78rem; font-weight:700; background:#192a48; }
-    .status-online { background:#063b35; color:#48f0bd; border:1px solid #0eaa83; box-shadow:0 0 16px #13d99522; }
-    .status-offline { background:#3b1b32; color:#ff8ba5; border:1px solid #a93259; }
-    .grid { display:grid; grid-template-columns:1fr; gap:14px; width:100%; }
-    .card { min-width:0; background:linear-gradient(145deg,rgba(16,38,75,.96),rgba(8,20,43,.98)); border:1px solid #20518a; border-radius:20px; padding:15px; box-shadow:0 10px 28px #0005,inset 0 1px 0 #ffffff0c; overflow:hidden; }
-    .card.signal-card { border-color:#2464a7; box-shadow:0 0 22px #1489ff12,inset 0 1px 0 #ffffff12; }
-    .card h3 { margin:0 0 13px; color:#edf5ff; font-size:1rem; display:flex; align-items:center; gap:9px; }
-    .section-icon { color:var(--cyan); font-size:1.2rem; }
-    .graph-panel { background:#061329; border:1px solid #163d69; border-radius:14px; padding:10px; margin-top:10px; overflow:hidden; }
-    .graph-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; font-size:.82rem; font-weight:700; }
-    .graph-heading.fm { color:#73eaff; }
-    .graph-heading.demod { color:#d49aff; }
-    .graph-tag { font-size:.65rem; padding:4px 8px; border-radius:20px; background:#07304b; border:1px solid #087da9; white-space:nowrap; }
-    .graph-tag.purple { background:#2a1746; border-color:#7040a7; }
-    canvas { display:block; width:100%; height:112px; background:linear-gradient(180deg,#06182d,#071126); border-radius:9px; border:1px solid #102e50; }
-    .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center; margin-top:12px; background:#0a1b36; border:1px solid #1b4778; border-radius:14px; padding:12px 4px; }
-    .metric { min-width:0; padding:0 3px; }
-    .metric + .metric { border-left:1px solid #24466f; }
-    .metric-val { font-size:clamp(1rem,4vw,1.3rem); font-weight:800; color:#fff; overflow-wrap:anywhere; }
-    .metric-val.cyan { color:var(--cyan); }
-    .metric-val.purple { color:var(--purple); }
-    .metric-lbl { font-size:.68rem; color:var(--muted); margin-top:4px; line-height:1.4; }
-    .control-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-    button { background:linear-gradient(135deg,#0aa9e7,#0877d2); color:white; border:1px solid #35cfff66; padding:11px 14px; border-radius:12px; font-weight:700; cursor:pointer; font-size:.85rem; margin:0; min-height:42px; box-shadow:0 4px 14px #008bd322; }
-    button:active { transform:scale(.98); }
-    button.btn-danger { background:linear-gradient(135deg,#ff5278,#bd174c); border-color:#ff7896; color:#fff; }
-    button.btn-green { background:linear-gradient(135deg,#13d995,#07996e); border-color:#45f0bd; color:#03251e; }
-    button.btn-purple { background:linear-gradient(135deg,#a64cff,#6426d8); border-color:#d09aff; color:white; }
-    #modeBtn { background:#111f3d; color:#c9a4ff; border-color:#7546a8; }
-    .piano { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; margin-top:8px; direction:ltr; }
-    .key { min-width:0; height:76px; background:linear-gradient(180deg,#f5f7ff,#cbd9f2); color:#101b35; border-radius:9px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; padding:7px 1px; font-weight:800; font-size:clamp(.68rem,2.8vw,.85rem); transition:.12s; border:1px solid #fff; text-align:center; }
-    .key span { font-size:clamp(.48rem,2vw,.61rem); color:#475a7b; margin-top:4px; font-weight:600; white-space:nowrap; }
-    .key.active { background:linear-gradient(180deg,#39eaff,#00a8dc); color:#04172b; transform:translateY(2px); box-shadow:0 0 18px #19d8ff99; border-color:#8af5ff; }
-    .key.target { outline:2px solid var(--green); outline-offset:1px; }
-    .hint { font-size:.72rem; color:var(--muted); text-align:center; margin-top:10px; line-height:1.6; }
-    .song-description { color:#b8c9e5; font-size:.84rem; line-height:1.6; margin:0 0 12px; }
-    .song-box { background:#0a1730; padding:13px 10px; border-radius:12px; margin-top:11px; text-align:center; border:1px dashed #9c5cff; color:#e2d2ff; font-size:.85rem; line-height:1.6; }
-    .hardware-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
-    .hardware-actions button { width:100%; }
-    .lcd-row { display:flex; gap:8px; align-items:stretch; }
-    input[type="text"] { min-width:0; flex:1; width:100%; padding:10px 12px; border-radius:11px; border:1px solid #315b8b; background:#07152c; color:#fff; font-size:.85rem; }
-    input[type="text"]::placeholder { color:#8299bc; }
-    .lcd-row button { flex-shrink:0; }
-    @media (min-width:700px) {
-      body { padding-top:28px; }
-      .app { max-width:900px; }
-      .grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
-      .signal-card { grid-column:1 / -1; }
-      .card { padding:18px; }
-      canvas { height:135px; }
-    }
-    @media (max-width:360px) {
-      body { padding:12px 9px 24px; }
-      .card { padding:12px; border-radius:16px; }
-      .piano { gap:3px; }
-      .key { height:68px; border-radius:7px; }
-      .key span { letter-spacing:-.3px; }
-      .hardware-actions { gap:6px; }
-      .hardware-actions button { padding:9px 5px; font-size:.75rem; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FM Wireless Theremin - David 24020092</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#07101f;--card:#0d1b33;--line:#1d4a7e;--cy:#19d8ff;--pu:#bd62ff;--gr:#13d995;--rd:#ff426b;--tx:#f2f6ff;--mu:#8fa7cc}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",sans-serif}
+.app{max-width:820px;margin:auto;display:grid;gap:12px}
+h1{font-size:1.2rem;margin:4px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h3{margin:14px 0 6px;font-size:.9rem;color:#cfe3ff}
+h3:first-child{margin-top:0}
+.badge{font-size:.72rem;padding:5px 11px;border-radius:20px;font-weight:600}
+.ok{background:#063b35;color:#48f0bd;border:1px solid #0eaa83}
+.bad{background:#3b1b32;color:#ff8ba5;border:1px solid #a93259}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+canvas{display:block;width:100%;height:110px;background:#050d1c;border:1px solid #12335a;border-radius:8px}
+.mx{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px;text-align:center}
+.mx b{display:block;font-size:1rem}.mx i{font-style:normal;font-size:.68rem;color:var(--mu)}
+.hint{font-size:.74rem;color:var(--mu);line-height:1.6;margin:10px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+button,select,input[type=text]{font:inherit;font-size:.85rem;border-radius:9px;border:1px solid #35cfff55;padding:9px 13px;background:#0a6fc2;color:#fff;cursor:pointer}
+select,input[type=text]{background:#07152c;border-color:#315b8b}
+input[type=text]{flex:1;min-width:0;cursor:text}
+.g{background:#0b8f6a}.r{background:#b5154a}
+.meter{height:12px;background:#07152c;border:1px solid #1d4a7e;border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.meter>div{height:100%;width:0;background:var(--pu);transition:width .08s}
+.sl{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+.sl label{font-size:.76rem;color:var(--mu);display:flex;flex-direction:column;gap:2px}
+.sl input{width:100%}
+.how{font-size:.85rem;line-height:1.8}
+</style>
 </head>
 <body>
-  <main class="app">
-    <header class="header">
-      <div class="brand"><span class="brand-icon">〰</span><div><h1>FM Wireless Ultrasonic Theremin</h1><div class="subtitle">RECEIVER · LIVE SIGNAL MONITORING</div></div></div>
-      <div id="connStatus" class="status-badge status-offline">Connecting to MQTT Broker...</div>
-    </header>
+<main class="app">
+<h1>FM Wireless Theremin <span id="st" class="badge bad">Connecting...</span></h1>
 
-    <div class="grid">
-      <section class="card signal-card">
-        <h3><span class="section-icon">⌁</span> Wireless Signal Monitoring</h3>
-        <div class="graph-panel">
-          <div class="graph-heading fm"><span>FM Modulated Signal</span><span class="graph-tag">LIVE · CARRIER</span></div>
-          <canvas id="waveCanvas" width="600" height="150" aria-label="FM modulated signal graph"></canvas>
-        </div>
-        <div class="graph-panel">
-          <div class="graph-heading demod"><span>Demodulated Signal · Original Note</span><span class="graph-tag purple">AUDIO · BASEBAND</span></div>
-          <canvas id="demodCanvas" width="600" height="150" aria-label="Demodulated audio signal graph"></canvas>
-        </div>
-        <div class="metrics">
-          <div class="metric"><div class="metric-val cyan" id="fmFreqVal">10.0 Hz</div><div class="metric-lbl">FM Frequency</div></div>
-          <div class="metric"><div class="metric-val purple" id="distVal">-- cm</div><div class="metric-lbl">Distance</div></div>
-          <div class="metric"><div class="metric-val" id="noteVal">REST</div><div class="metric-lbl">Current Note</div></div>
-        </div>
-      </section>
+<section class="card">
+  <h3>1. Received FM signal (real samples from the ESP32)</h3>
+  <canvas id="c1" width="600" height="110"></canvas>
+  <h3>2. Spectrum (FFT): carrier and Carson band</h3>
+  <canvas id="c3" width="600" height="110"></canvas>
+  <h3>3. Demodulated message m(t) = hand distance</h3>
+  <canvas id="c2" width="600" height="110"></canvas>
+  <div class="mx">
+    <div><b id="vF">--</b><i>Instant freq</i></div>
+    <div><b id="vP">--</b><i>Distance</i></div>
+    <div><b id="vN">--</b><i>Note</i></div>
+    <div><b id="vE">--</b><i>Demod error (RMS)</i></div>
+  </div>
+  <p class="hint" id="info"></p>
+</section>
 
-      <section class="card">
-        <h3><span class="section-icon">♫</span> Wireless Piano &amp; Audio Output</h3>
-        <div class="control-row">
-          <button id="audioBtn" class="btn-green" onclick="toggleAudio()">🔊 Start Audio</button>
-          <button id="modeBtn" onclick="toggleAudioMode()">Mode: Demodulated Note</button>
-        </div>
-        <div class="piano">
-          <div class="key" id="key-1">Do<span>3 cm</span></div>
-          <div class="key" id="key-2">Re<span>6 cm</span></div>
-          <div class="key" id="key-3">Mi<span>9 cm</span></div>
-          <div class="key" id="key-4">Fa<span>12 cm</span></div>
-          <div class="key" id="key-5">Sol<span>15 cm</span></div>
-          <div class="key" id="key-6">La<span>18 cm</span></div>
-          <div class="key" id="key-7">Si<span>20 cm</span></div>
-        </div>
-        <div class="hint">On mobile, tap Start Audio. If you hear no sound, check that your phone is not in Silent mode.</div>
-      </section>
+<section class="card">
+  <h3>4. Calibration: frequency vs distance</h3>
+  <canvas id="c4" width="600" height="150" style="height:150px"></canvas>
+  <div class="row" style="margin:10px 0 0"><button onclick="pts=[]">Clear points</button>
+  <span class="hint" style="margin:0">Move your hand slowly from 2 to 25 cm. Points = demodulated frequency, line = ideal.</span></div>
+</section>
 
-      <section class="card">
-        <h3><span class="section-icon">♫</span> Guided Melody Challenge</h3>
-        <p class="song-description">Move your hand in front of the sensor to each target distance to play the complete melody.</p>
-        <button class="btn-purple" onclick="startSong()">🎵 Start Challenge</button>
-        <div class="song-box" id="songPrompt">Press “Start Challenge” to see the target note.</div>
-      </section>
+<section class="card">
+  <h3>5. Channel noise (SNR) and latency</h3>
+  <div class="sl"><label><span id="snl">SNR: off</span><input type="range" id="sn" min="0" max="41" value="41" oninput="setSnr()"></label>
+  <label><span id="ltl">Latency: --</span><button onclick="measureLatency()">Measure latency (5 pings)</button></label></div>
+  <p class="hint">Noise is added on the phone to the received samples before demodulation. Lower the SNR and watch the spectrum floor rise and the demod error grow.</p>
+</section>
 
-      <section class="card">
-        <h3><span class="section-icon">⚙</span> Two-Way Hardware Control</h3>
-        <div class="hardware-actions">
-          <button class="btn-danger" onclick="sendCmd('MUTE')">🔇 Mute</button>
-          <button class="btn-green" onclick="sendCmd('UNMUTE')">🔊 Unmute</button>
-        </div>
-        <div class="lcd-row">
-          <input type="text" id="lcdMsg" maxlength="16" placeholder="Enter a message for the LCD...">
-          <button onclick="sendLcdMsg()">Send</button>
-        </div>
-      </section>
-    </div>
-  </main>
+<section class="card">
+  <h3>Play</h3>
+  <div class="row">
+    <button id="ab" class="g" onclick="toggleAudio()">Start audio</button>
+    <select id="sc" onchange="scale=this.value;curS=null">
+      <option value="cont">Continuous (real theremin)</option>
+      <option value="penta">Pentatonic</option>
+      <option value="major">Major scale</option>
+    </select>
+    <button onclick="setOct(-1)">Octave -</button><span id="oc" style="font-size:.85rem">+0</span><button onclick="setOct(1)">Octave +</button>
+  </div>
+  <div class="meter"><div id="mp"></div></div>
+  <div class="sl">
+    <label>Volume<input type="range" id="MV" min="0" max="100" value="60" oninput="setMaster()"></label>
+    <label><span id="vbl">Vibrato depth: 0 cents</span><input type="range" id="VB" min="0" max="60" value="0" oninput="setVib()"></label>
+    <label>Attack (ms)<input type="range" id="A" min="5" max="500" value="20"></label>
+    <label>Decay (ms)<input type="range" id="D" min="50" max="1000" value="300"></label>
+    <label>Sustain (%)<input type="range" id="S" min="0" max="100" value="70"></label>
+    <label>Release (ms)<input type="range" id="R" min="50" max="1500" value="400"></label>
+  </div>
+  <p class="hint">On mobile, tap Start audio once and make sure the phone is not on Silent. Hand farther from the sensor = higher note.</p>
+</section>
 
-  <script>
+<section class="card">
+  <h3>Hardware control</h3>
+  <div class="row">
+    <button class="r" onclick="cmd('MUTE')">Mute</button>
+    <button class="g" onclick="cmd('UNMUTE')">Unmute</button>
+  </div>
+  <div class="row" style="margin:0">
+    <input type="text" id="lm" maxlength="15" placeholder="Message for the LCD...">
+    <button onclick="sendMsg()">Send</button>
+  </div>
+</section>
+</main>
 
-    const topicTx = "benha/telemetry/david_24020092/fm_theremin";
-    const topicRx = "benha/telemetry/david_24020092/fm_control";
+<script>
+const $=id=>document.getElementById(id);
+const TX="benha/telemetry/david_24020092/fm_theremin",RX="benha/telemetry/david_24020092/fm_control";
+const FS=4000,FC=1000,DEV=600,N=200,HDR=5,FM_MSG=10;
+const CO=[1,0,-1,0],SI=[0,1,0,-1];
+const SCALES={cont:null,major:[0,2,4,5,7,9,11],penta:[0,2,4,7,9]};
+const NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const hann=Float32Array.from({length:512},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/511));
+let ring=new Float32Array(512),spec=new Float32Array(256),hist=[],pts=[],errs=[];
+let mS=.5,curS=null,oct=0,scale="cont",lastRx=0,pkts=0,rate=0,online=false,snr=41;
+let ac,o1,o2,env,master,lfoG,audioOn=false,gate=false,lastS=null;
+let pings={},pid=0,lats=[];
 
-    const FC = 10.0, KF = 3.5;
-    const NOTE_NAMES = ["REST", "Do", "Re", "Mi", "Fa", "Sol", "La", "Si"];
-    const NOTE_FREQS = [0, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77];
+$("info").textContent="fc = "+FC+" Hz | max deviation = "+DEV+" Hz | fs = "+FS+" Hz | modulation index = "+DEV/FM_MSG+" | Carson BW = 2(df + fm) = "+2*(DEV+FM_MSG)+" Hz";
 
-    // ===== Audio duration settings =====
-    const MIN_NOTE_MS = 700;     // Minimum note duration in milliseconds
-    const RELEASE_TAU = 0.25;    // Release speed (higher value = longer fade-out)
-    const DECAY_TAU   = 0.6;     // Volume decay after the initial attack (higher value = longer decay)
-    const SUSTAIN_LVL = 0.5;     // Sustain level while the hand remains in position
+//BEGIN_DEMOD
+// Quadrature FM demodulator. Carrier = FS/4, so cos(2*pi*FC*n/FS) = 1,0,-1,0 and sin = 0,1,0,-1.
+// Low-pass: 21-tap Hamming-windowed sinc, cutoff 1000 Hz (removes the 2*fc image, keeps +/-600 Hz baseband).
+const LP=(()=>{const L=21,h=[];let s=0;for(let k=0;k<L;k++){const t=k-(L-1)/2,w=.54-.46*Math.cos(2*Math.PI*k/(L-1)),v=t===0?2*1000/FS:Math.sin(2*Math.PI*1000/FS*t)/(Math.PI*t);h.push(v*w);s+=v*w}return h.map(v=>v/s)})();
+function demodBlock(x){
+  const n=x.length,L=LP.length,I=new Float32Array(n),Q=new Float32Array(n);
+  for(let k=0;k<n;k++){I[k]=x[k]*CO[k&3];Q[k]=-x[k]*SI[k&3]}          // mix down to baseband
+  let re=0,im=0,mag=0,cnt=0,pr=0,pi=0,have=false;
+  for(let k=L-1;k<n;k++){
+    let a=0,q=0;for(let j=0;j<L;j++){a+=LP[j]*I[k-j];q+=LP[j]*Q[k-j]}   // low-pass
+    mag+=Math.hypot(a,q);cnt++;
+    if(have){re+=a*pr+q*pi;im+=q*pr-a*pi}                              // z[k] * conj(z[k-1])
+    pr=a;pi=q;have=true}
+  const fo=Math.atan2(im,re)*FS/(2*Math.PI);                           // phase derivative = fi - fc
+  const amp=2*mag/cnt;
+  const m=Math.max(0,Math.min(1,(fo/DEV+1)/2));
+  return {fo,amp,m};
+}
+//END_DEMOD
 
-    const client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt", {
-      clientId: "WebRx_David_" + Math.random().toString(16).substr(2, 6)
-    });
+const cli=mqtt.connect("wss://broker.hivemq.com:8884/mqtt",{clientId:"WebRx_"+Math.random().toString(16).slice(2,8)});
+function status(){const b=$("st");b.className="badge "+(online?"ok":"bad");b.textContent=online?"Connected - "+rate+" pkt/s":"Disconnected"}
+cli.on("connect",()=>{online=true;status();cli.subscribe(TX)});
+cli.on("reconnect",()=>{online=false;status()});
+cli.on("offline",()=>{online=false;status()});
+setInterval(()=>{rate=pkts;pkts=0;if(online)status();if(Date.now()-lastRx>1200)silence()},1000);
 
-    let currentFmFreq = FC;
-    let currentDemodIdx = 0;
-    let audioCtx = null, osc1 = null, osc2 = null, gainNode = null;
-    let audioEnabled = false, rawMode = false;
-    let playingNote = 0;
-    let noteStart = 0;
-    let releaseTimer = null;
-    let prevIdx = 0;
-    let lastMsgTime = 0;
-    let isMuted = false;
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){
+    const an=-2*Math.PI/len,wr=Math.cos(an),wi=Math.sin(an);
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;
+      for(let k=0;k<len/2;k++){
+        const a=i+k,b=a+len/2,tr=re[b]*cr-im[b]*ci,ti=re[b]*ci+im[b]*cr;
+        re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;
+        const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}
+}
+function gauss(){let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())}
 
-    const melody = [
-      { idx: 1, label: "Do (3 cm)" },
-      { idx: 3, label: "Mi (9 cm)" },
-      { idx: 5, label: "Sol (15 cm)" },
-      { idx: 6, label: "La (18 cm)" },
-      { idx: 5, label: "Sol (15 cm)" },
-      { idx: 3, label: "Mi (9 cm)" },
-      { idx: 1, label: "Do (3 cm)" }
-    ];
-    let songActive = false, songStep = 0;
+cli.on("message",(t,msg)=>{
+  if(t!==TX||msg.length<HDR+N)return;
+  const b=new Uint8Array(msg);pkts++;lastRx=Date.now();
+  const muted=!!(b[0]&1),pd=b[2],hand=pd!==255;
+  if(b[3]===1&&pings[b[4]]!==undefined){
+    lats.push(performance.now()-pings[b[4]]);delete pings[b[4]];
+    $("ltl").textContent="Latency: RTT "+(lats.reduce((a,c)=>a+c,0)/lats.length).toFixed(0)+" ms (one-way about "+(lats.reduce((a,c)=>a+c,0)/lats.length/2).toFixed(0)+" ms)";
+  }
+  const x=new Float32Array(N);
+  for(let i=0;i<N;i++)x[i]=((b[HDR+i]<<24)>>24)/127;
+  if(snr<41){const sg=Math.sqrt(.405/Math.pow(10,snr/10));for(let i=0;i<N;i++)x[i]+=sg*gauss()}   // channel noise
 
-    function setStatus(online, text) {
-      const b = document.getElementById("connStatus");
-      b.innerText = text;
-      b.className = "status-badge " + (online ? "status-online" : "status-offline");
-    }
-    client.on("connect", () => { setStatus(true, "✅ Connected to MQTT Broker"); client.subscribe(topicTx); });
-    client.on("reconnect", () => setStatus(false, "Reconnecting..."));
-    client.on("offline", () => setStatus(false, "❌ Disconnected"));
+  const {fo,m}=demodBlock(x);
+  const on=hand&&!muted;
 
-    function demodulate(fmFreq) {
-      const idx = Math.round((fmFreq - FC) / KF);
-      return Math.max(0, Math.min(7, idx));
-    }
+  ring.copyWithin(0,N);ring.set(x,512-N);
+  const fr=new Float32Array(512),fi=new Float32Array(512);
+  for(let i=0;i<512;i++)fr[i]=ring[i]*hann[i];
+  fft(fr,fi);
+  for(let k=0;k<256;k++)spec[k]=Math.hypot(fr[k],fi[k]);
 
-    client.on("message", (topic, message) => {
-      if (topic !== topicTx) return;
-      let data;
-      try { data = JSON.parse(message.toString()); } catch (e) { return; }
+  let nm="--",fHz=0,sem=0;
+  if(on){
+    mS=.55*mS+.45*m;hist.push(mS);
+    sem=pitchSem(mS);fHz=261.63*Math.pow(2,(sem+12*oct)/12);
+    const r=Math.round(sem);nm=NAMES[((r%12)+12)%12]+(4+oct+Math.floor(r/12))+" "+fHz.toFixed(0)+" Hz";
+    pts.push([pd/5,FC+fo]);if(pts.length>500)pts.shift();
+    const dTrue=Math.max(2,Math.min(25,pd/5)),fTrue=DEV*(2*(dTrue-2)/23-1);
+    errs.push(fo-fTrue);if(errs.length>40)errs.shift();
+  }else hist.push(null);
+  if(hist.length>200)hist.shift();
 
-      lastMsgTime = Date.now();
-      currentFmFreq = data.fmFreq;
-      isMuted = !!data.muted;
-      const idx = demodulate(data.fmFreq);
-      currentDemodIdx = isMuted ? 0 : idx;
+  $("vF").textContent=on?(FC+fo).toFixed(0)+" Hz":"--";
+  $("vP").textContent=hand?(pd/5).toFixed(1)+" cm":"--";
+  $("vN").textContent=muted?"MUTED":nm;
+  $("vE").textContent=errs.length?Math.sqrt(errs.reduce((a,c)=>a+c*c,0)/errs.length).toFixed(0)+" Hz":"--";
+  $("mp").style.width=(on?mS*100:0)+"%";
+  draw();
+  sound(on,fHz,Math.round(sem));
+});
 
-      document.getElementById("fmFreqVal").innerText = data.fmFreq.toFixed(1) + " Hz";
-      document.getElementById("distVal").innerText = data.dist > 100 ? "Out" : data.dist.toFixed(1) + " cm";
-      document.getElementById("noteVal").innerText = isMuted ? "MUTED" : NOTE_NAMES[idx];
+function pitchSem(m){
+  let s=m*24;const sc=SCALES[scale];
+  if(sc){
+    let best=0,bd=99;
+    for(let o=0;o<=2;o++)for(const d of sc){const c=o*12+d;if(c>24)continue;const dd=Math.abs(c-s);if(dd<bd){bd=dd;best=c}}
+    if(curS!==null&&Math.abs(curS-s)<=bd+.35)best=curS;
+    curS=best;s=best;
+  }
+  return s;
+}
 
-      for (let i = 1; i <= 7; i++) {
-        const k = document.getElementById("key-" + i);
-        k.classList.toggle("active", !isMuted && idx === i);
-        k.classList.toggle("target", songActive && melody[songStep].idx === i);
-      }
+function plot(id,fn){const c=$(id),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);fn(x,c.width,c.height)}
+function draw(){
+  plot("c1",(x,w,h)=>{
+    x.strokeStyle="#19d8ff";x.lineWidth=1.5;x.beginPath();
+    const n=160,s=512-n;
+    for(let i=0;i<n;i++){const px=i/(n-1)*w,py=h/2-ring[s+i]*h*.45;i?x.lineTo(px,py):x.moveTo(px,py)}
+    x.stroke()});
+  plot("c3",(x,w,h)=>{
+    x.fillStyle="rgba(189,98,255,.18)";
+    x.fillRect((FC-DEV-FM_MSG)/2000*w,0,(2*DEV+2*FM_MSG)/2000*w,h);
+    x.strokeStyle="#13d995";x.lineWidth=1.5;x.beginPath();
+    for(let k=0;k<256;k++){
+      const db=20*Math.log10(spec[k]/128+1e-6),v=Math.max(0,Math.min(1,(db+60)/60));
+      const px=k/256*w,py=h-4-v*(h-18);k?x.lineTo(px,py):x.moveTo(px,py)}
+    x.stroke();
+    x.fillStyle="#8fa7cc";x.font="11px sans-serif";
+    x.fillText("0",3,h-3);x.fillText("fc = 1000 Hz",w/2-34,12);x.fillText("2000 Hz",w-48,h-3);
+    x.fillText("Carson band",(FC-DEV)/2000*w+6,h-3)});
+  plot("c2",(x,w,h)=>{
+    x.strokeStyle="#1d3b66";x.lineWidth=1;
+    for(const v of[0,.5,1]){const y=h-6-v*(h-12);x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}
+    x.strokeStyle="#bd62ff";x.lineWidth=2.5;x.beginPath();let pen=false;
+    hist.forEach((v,i)=>{
+      if(v===null){pen=false;return}
+      const px=i/199*w,py=h-6-v*(h-12);pen?x.lineTo(px,py):x.moveTo(px,py);pen=true});
+    x.stroke()});
+  plot("c4",(x,w,h)=>{
+    const X=d=>30+(d-2)/23*(w-40),Y=f=>h-18-(f-(FC-DEV))/(2*DEV)*(h-30);
+    x.strokeStyle="#13d995";x.lineWidth=2;x.beginPath();x.moveTo(X(2),Y(FC-DEV));x.lineTo(X(25),Y(FC+DEV));x.stroke();
+    x.fillStyle="#19d8ff";for(const p of pts){x.beginPath();x.arc(X(Math.max(2,Math.min(25,p[0]))),Y(p[1]),2.5,0,7);x.fill()}
+    x.fillStyle="#8fa7cc";x.font="11px sans-serif";
+    x.fillText("400 Hz",0,h-18);x.fillText("1600 Hz",0,12);x.fillText("2 cm",30,h-4);x.fillText("25 cm",w-40,h-4)});
+}
+draw();
 
-      updateSound(idx, isMuted, data.fmFreq);
-
-      if (songActive && !isMuted && idx !== prevIdx && idx === melody[songStep].idx) {
-        songStep++;
-        if (songStep >= melody.length) {
-          songActive = false;
-          document.getElementById("songPrompt").innerHTML = "🎉 <b>Congratulations! You completed the melody!</b>";
-        } else {
-          document.getElementById("songPrompt").innerHTML = `Step (${songStep + 1}/${melody.length}): Move your hand to <b>${melody[songStep].label}</b>`;
-        }
-      }
-      prevIdx = idx;
-    });
-
-    setInterval(() => {
-      if (audioEnabled && playingNote !== 0 && Date.now() - lastMsgTime > 1500) releaseSound();
-    }, 300);
-
-    function toggleAudio() {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        osc1 = audioCtx.createOscillator();
-        osc2 = audioCtx.createOscillator();
-        gainNode = audioCtx.createGain();
-        gainNode.gain.value = 0;
-        osc1.connect(gainNode); osc2.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-        osc1.start(); osc2.start();
-      }
-      audioEnabled = !audioEnabled;
-      const btn = document.getElementById("audioBtn");
-      if (audioEnabled) {
-        if (audioCtx.state === "suspended") audioCtx.resume();
-        btn.innerText = "🔇 Stop Audio";
-        btn.className = "btn-danger";
-      } else {
-        releaseSound();
-        btn.innerText = "🔊 Start Audio";
-        btn.className = "btn-green";
-      }
-    }
-
-    function toggleAudioMode() {
-      rawMode = !rawMode;
-      releaseSound();
-      document.getElementById("modeBtn").innerText = rawMode
-        ? "Mode: Raw FM Carrier (Before Demodulation)"
-        : "Mode: Demodulated Note";
-    }
-
-    function cancelPendingRelease() {
-      if (releaseTimer) { clearTimeout(releaseTimer); releaseTimer = null; }
-    }
-
-    function releaseSound() {
-      cancelPendingRelease();
-      playingNote = 0;
-      if (!gainNode) return;
-      const now = audioCtx.currentTime;
-      gainNode.gain.cancelScheduledValues(now);
-      gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-      gainNode.gain.setTargetAtTime(0, now, RELEASE_TAU);
-    }
-
-    function requestRelease() {
-      if (playingNote === 0 || releaseTimer) return;
-      const remain = MIN_NOTE_MS - (Date.now() - noteStart);
-      if (remain <= 0) releaseSound();
-      else releaseTimer = setTimeout(() => { releaseTimer = null; releaseSound(); }, remain);
-    }
-
-    function noteOn(idx) {
-      cancelPendingRelease();
-      const now = audioCtx.currentTime;
-      playingNote = idx;
-      noteStart = Date.now();
-      osc1.type = "triangle";
-      osc2.type = "sine";
-      osc1.frequency.setValueAtTime(NOTE_FREQS[idx], now);
-      osc2.frequency.setValueAtTime(NOTE_FREQS[idx] * 2, now);
-      gainNode.gain.cancelScheduledValues(now);
-      gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-      gainNode.gain.linearRampToValueAtTime(0.8, now + 0.02);
-      gainNode.gain.setTargetAtTime(SUSTAIN_LVL, now + 0.02, DECAY_TAU);
-    }
-
-    function updateSound(idx, muted, fmFreq) {
-      if (!audioEnabled || !gainNode) return;
-
-      if (muted) {
-        if (playingNote !== 0) releaseSound();
-        return;
-      }
-      if (idx === 0) {
-        requestRelease();
-        return;
-      }
-
-      if (rawMode) {
-        const now = audioCtx.currentTime;
-        osc1.type = "sawtooth"; osc2.type = "square";
-        osc1.frequency.setValueAtTime(fmFreq * 25, now);
-        osc2.frequency.setValueAtTime(fmFreq * 25.5, now);
-        if (playingNote === 0) {
-          gainNode.gain.cancelScheduledValues(now);
-          gainNode.gain.setTargetAtTime(0.2, now, 0.02);
-          noteStart = Date.now();
-        }
-        cancelPendingRelease();
-        playingNote = idx;
-        return;
-      }
-
-      if (idx !== playingNote) noteOn(idx);
-      else cancelPendingRelease();
-    }
-
-    function startSong() {
-      songActive = true; songStep = 0;
-      document.getElementById("songPrompt").innerHTML = `Step (1/${melody.length}): Move your hand to <b>${melody[0].label}</b>`;
-    }
-    function sendCmd(cmd) { client.publish(topicRx, cmd); }
-    function sendLcdMsg() {
-      const el = document.getElementById("lcdMsg");
-      const txt = el.value.trim();
-      if (txt) { client.publish(topicRx, "MSG:" + txt); el.value = ""; }
-    }
-
-    const canvas = document.getElementById("waveCanvas");
-    const ctx = canvas.getContext("2d");
-    let animPhase = 0;
-    function drawWave() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      const midY = canvas.height / 2, amp = 55;
-      for (let x = 0; x < canvas.width; x++) {
-        const t = x / canvas.width;
-        const y = midY + amp * Math.sin(2 * Math.PI * (currentFmFreq * 0.4) * t + animPhase);
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      animPhase -= 0.12;
-      requestAnimationFrame(drawWave);
-    }
-    drawWave();
-
-    // Visualizes the recovered audio/baseband note. This is display-only;
-    // the original demodulation and audio-generation logic above is unchanged.
-    const demodCanvas = document.getElementById("demodCanvas");
-    const demodCtx = demodCanvas.getContext("2d");
-    let demodPhase = 0;
-    function drawDemodWave() {
-      const w = demodCanvas.width, h = demodCanvas.height;
-      demodCtx.clearRect(0, 0, w, h);
-      demodCtx.strokeStyle = "#bd62ff";
-      demodCtx.lineWidth = 3;
-      demodCtx.shadowColor = "#bd62ff";
-      demodCtx.shadowBlur = 10;
-      demodCtx.beginPath();
-      const midY = h / 2, amp = currentDemodIdx === 0 ? 0 : 43;
-      const noteHz = NOTE_FREQS[currentDemodIdx] || 0;
-      const cycles = noteHz ? Math.max(2, Math.min(9, noteHz / 110)) : 0;
-      for (let x = 0; x < w; x++) {
-        const t = x / w;
-        const y = midY + amp * Math.sin(2 * Math.PI * cycles * t + demodPhase);
-        if (x === 0) demodCtx.moveTo(x, y); else demodCtx.lineTo(x, y);
-      }
-      demodCtx.stroke();
-      demodCtx.shadowBlur = 0;
-      demodPhase -= 0.08;
-      requestAnimationFrame(drawDemodWave);
-    }
-    drawDemodWave();
-  </script>
+function initAudio(){
+  ac=new(window.AudioContext||window.webkitAudioContext)();
+  o1=ac.createOscillator();o2=ac.createOscillator();env=ac.createGain();master=ac.createGain();
+  const h=ac.createGain(),lfo=ac.createOscillator();lfoG=ac.createGain();
+  h.gain.value=.3;env.gain.value=0;lfo.frequency.value=5.5;lfoG.gain.value=0;
+  o1.type="triangle";o2.type="sine";
+  lfo.connect(lfoG);lfoG.connect(o1.detune);lfoG.connect(o2.detune);
+  o1.connect(env);o2.connect(h);h.connect(env);env.connect(master);master.connect(ac.destination);
+  o1.start();o2.start();lfo.start();setMaster();setVib();
+}
+function setMaster(){if(master)master.gain.value=$("MV").value/100*.6}
+function setVib(){const v=+$("VB").value;$("vbl").textContent="Vibrato depth: "+v+" cents";if(lfoG)lfoG.gain.value=v}
+function toggleAudio(){
+  if(!ac)initAudio();
+  audioOn=!audioOn;
+  if(audioOn&&ac.state==="suspended")ac.resume();
+  const b=$("ab");b.textContent=audioOn?"Stop audio":"Start audio";b.className=audioOn?"r":"g";
+  if(!audioOn)silence();
+}
+function attack(t){
+  const p=env.gain,a=$("A").value/1000,d=$("D").value/1000,su=$("S").value/100;
+  p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.linearRampToValueAtTime(1,t+a);p.setTargetAtTime(su,t+a,d/3)}
+function release(t){
+  const p=env.gain,r=$("R").value/1000;
+  p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.setTargetAtTime(0,t,r/3)}
+function sound(on,f,s){
+  if(!audioOn)return;
+  const t=ac.currentTime;
+  if(on){
+    o1.frequency.setTargetAtTime(f,t,.025);o2.frequency.setTargetAtTime(2*f,t,.025);
+    if(!gate||(scale!=="cont"&&s!==lastS))attack(t);
+    gate=true;lastS=s;
+  }else if(gate){release(t);gate=false;lastS=null}
+}
+function silence(){if(ac&&gate){release(ac.currentTime);gate=false;lastS=null}}
+function setOct(d){oct=Math.max(-2,Math.min(2,oct+d));$("oc").textContent=(oct>=0?"+":"")+oct}
+function setSnr(){snr=+$("sn").value;$("snl").textContent=snr>=41?"SNR: off":"SNR: "+snr+" dB"}
+function measureLatency(){
+  lats=[];$("ltl").textContent="Latency: measuring...";
+  for(let i=0;i<5;i++)setTimeout(()=>{pid=(pid+1)&255;pings[pid]=performance.now();cli.publish(RX,"PING:"+pid)},i*400);
+}
+function cmd(c){cli.publish(RX,c)}
+function sendMsg(){const e=$("lm"),v=e.value.trim();if(v){cli.publish(RX,"MSG:"+v);e.value=""}}
+</script>
 </body>
 </html>
