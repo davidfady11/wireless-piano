@@ -59,7 +59,7 @@ input[type=text]{flex:1;min-width:0;cursor:text}
   <h3>4. Calibration: frequency vs distance</h3>
   <canvas id="c4" width="600" height="150" style="height:150px"></canvas>
   <div class="row" style="margin:10px 0 0"><button onclick="pts=[]">Clear points</button>
-  <span class="hint" style="margin:0">Move your hand slowly from 2 to 25 cm. Points = demodulated frequency, line = ideal.</span></div>
+  <span class="hint" style="margin:0">Move your hand slowly from 2 to 21 cm. Points = demodulated frequency, line = ideal.</span></div>
 </section>
 
 <section class="card">
@@ -110,7 +110,7 @@ input[type=text]{flex:1;min-width:0;cursor:text}
 <script>
 const $=id=>document.getElementById(id);
 const TX="benha/telemetry/david_24020092/fm_theremin",RX="benha/telemetry/david_24020092/fm_control";
-const FS=4000,FC=1000,DEV=600,N=200,HDR=5,FM_MSG=10;
+const FS=4000,FC=1000,DEV=600,N=200,HDR=5,FM_MSG=10,DMIN=2,DMAX=21;
 const CO=[1,0,-1,0],SI=[0,1,0,-1];
 const SCALES={cont:null,major:[0,2,4,5,7,9,11],penta:[0,2,4,7,9]};
 const NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
@@ -189,7 +189,7 @@ cli.on("message",(t,msg)=>{
     sem=pitchSem(mS);const pz=scale==="piano";fHz=261.63*Math.pow(2,(sem+12*(oct+(pz?1:0)))/12);
     const r=Math.round(sem);nm=(pz?SOL[pIdx]+" ":NAMES[((r%12)+12)%12]+(4+oct+Math.floor(r/12))+" ")+fHz.toFixed(0)+" Hz";
     pts.push([pd/5,FC+fo]);if(pts.length>500)pts.shift();
-    const dTrue=Math.max(2,Math.min(25,pd/5)),fTrue=DEV*(2*(dTrue-2)/23-1);
+    const dTrue=Math.max(DMIN,Math.min(DMAX,pd/5)),fTrue=DEV*(2*(dTrue-DMIN)/(DMAX-DMIN)-1);
     errs.push(fo-fTrue);if(errs.length>40)errs.shift();
   }else hist.push(null);
   if(hist.length>200)hist.shift();
@@ -255,11 +255,11 @@ function draw(){
       const px=i/199*w,py=h-6-v*(h-12);pen?x.lineTo(px,py):x.moveTo(px,py);pen=true});
     x.stroke()});
   plot("c4",(x,w,h)=>{
-    const X=d=>30+(d-2)/23*(w-40),Y=f=>h-18-(f-(FC-DEV))/(2*DEV)*(h-30);
-    x.strokeStyle="#13d995";x.lineWidth=2;x.beginPath();x.moveTo(X(2),Y(FC-DEV));x.lineTo(X(25),Y(FC+DEV));x.stroke();
-    x.fillStyle="#19d8ff";for(const p of pts){x.beginPath();x.arc(X(Math.max(2,Math.min(25,p[0]))),Y(p[1]),2.5,0,7);x.fill()}
+    const X=d=>30+(d-DMIN)/(DMAX-DMIN)*(w-40),Y=f=>h-18-(f-(FC-DEV))/(2*DEV)*(h-30);
+    x.strokeStyle="#13d995";x.lineWidth=2;x.beginPath();x.moveTo(X(DMIN),Y(FC-DEV));x.lineTo(X(DMAX),Y(FC+DEV));x.stroke();
+    x.fillStyle="#19d8ff";for(const p of pts){x.beginPath();x.arc(X(Math.max(DMIN,Math.min(DMAX,p[0]))),Y(p[1]),2.5,0,7);x.fill()}
     x.fillStyle="#8fa7cc";x.font="11px sans-serif";
-    x.fillText("400 Hz",0,h-18);x.fillText("1600 Hz",0,12);x.fillText("2 cm",30,h-4);x.fillText("25 cm",w-40,h-4)});
+    x.fillText("400 Hz",0,h-18);x.fillText("1600 Hz",0,12);x.fillText("2 cm",30,h-4);x.fillText("21 cm",w-40,h-4)});
 }
 draw();
 
