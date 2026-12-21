@@ -185,7 +185,7 @@ cli.on("message",(t,msg)=>{
 
   let nm="--",fHz=0,sem=0;
   if(on){
-    mS=.55*mS+.45*m;hist.push(mS);
+    mS=.7*mS+.3*m;hist.push(mS);
     sem=pitchSem(mS);const pz=scale==="piano";fHz=261.63*Math.pow(2,(sem+12*(oct+(pz?1:0)))/12);
     const r=Math.round(sem);nm=(pz?SOL[pIdx]+" ":NAMES[((r%12)+12)%12]+(4+oct+Math.floor(r/12))+" ")+fHz.toFixed(0)+" Hz";
     pts.push([pd/5,FC+fo]);if(pts.length>500)pts.shift();
@@ -209,9 +209,9 @@ $("keys").innerHTML=SOL.map(n=>"<div>"+n+"</div>").join("");
 function pitchSem(m){
   if(scale==="piano"){                                   // 7 equal zones: Do Re Mi Fa Sol La Si
     let i=Math.max(0,Math.min(6,Math.floor(m*7)));
-    if(pIdx>=0&&m>=pIdx/7-.04&&m<=(pIdx+1)/7+.04)i=pIdx;   // hysteresis
+    if(pIdx>=0&&m>=pIdx/7-.07&&m<=(pIdx+1)/7+.07)i=pIdx;   // hysteresis
     if(pIdx<0)pIdx=i;
-    else if(i!==pIdx){if(i===cand)candN++;else{cand=i;candN=1}if(candN>=2){pIdx=i;candN=0}}   // must stay 2 packets
+    else if(i!==pIdx){if(i===cand)candN++;else{cand=i;candN=1}if(candN>=3){pIdx=i;candN=0}}   // must stay 3 packets (150 ms)
     return SCALES.major[pIdx];
   }
   let s=m*24;const sc=SCALES[scale];
