@@ -59,7 +59,7 @@ input[type=text]{flex:1;min-width:0;cursor:text}
   <h3>4. Calibration: frequency vs distance</h3>
   <canvas id="c4" width="600" height="150" style="height:150px"></canvas>
   <div class="row" style="margin:10px 0 0"><button onclick="pts=[]">Clear points</button>
-  <span class="hint" style="margin:0">Move your hand slowly from 2 to 21 cm. Points = demodulated frequency, line = ideal.</span></div>
+  <span class="hint" style="margin:0">Move your hand slowly from 4 to 21 cm. Points = demodulated frequency, line = ideal.</span></div>
 </section>
 
 <section class="card">
@@ -110,7 +110,7 @@ input[type=text]{flex:1;min-width:0;cursor:text}
 <script>
 const $=id=>document.getElementById(id);
 const TX="benha/telemetry/david_24020092/fm_theremin",RX="benha/telemetry/david_24020092/fm_control";
-const FS=4000,FC=1000,DEV=600,N=200,HDR=5,FM_MSG=10,DMIN=2,DMAX=21;
+const FS=4000,FC=1000,DEV=600,N=200,HDR=5,FM_MSG=10,DMIN=4,DMAX=21;
 const CO=[1,0,-1,0],SI=[0,1,0,-1];
 const SCALES={cont:null,major:[0,2,4,5,7,9,11],penta:[0,2,4,7,9]};
 const NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
